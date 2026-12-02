@@ -12,6 +12,16 @@ npx skills check                      # is there anything new?
 npx skills update unified-code-review
 ```
 
+## 1.4.16 — 2026-12-02
+
+- **Assumed load** (Pass 1): name the expected load from `README` / deploy config (one script or one user vs concurrent users, workers, or processes) and report it in `Review depth`. A concrete defect reachable at that load is Advisory `[scale]` — check-then-write race, per-process state that must be shared, work per item, unbounded growth, O(n²) on the stated input. Advisory as a tag; a proven data-loss/security failure still blocks under its own category. No stated load → omit; speculative DoS is not `[scale]` (noise filter). Pre-send item 10 enforces it.
+- **`[example_bound_fix]`** now includes the fix-one-caller-while-the-shared-function-stays-broken case.
+- **Declared shortcuts:** a comment that names its limit and upgrade trigger (`shortcut: …`) is a recorded decision; do not re-litigate it as `[unearned_defense]` or `[unproven_removal]` unless the stated load/path crosses it or the comment is stale.
+- **`[needs_judgement]` covers the fix policy, not the defect.** A value that violates the changed code's explicit invariant (integer minor units, enum membership, unit) is still a blocker.
+- **Tests-only gate, mechanical:** §2b and pre-send now grep the helper/validator's importers. If the only importer is `tests/`, the finding is `[latent_contract]` (Advisory), full stop — no out-of-tree assumption. A producer of the value is not a consumer of the check.
+- **README:** authoring skills (e.g. Ponytail) are writing companions, not review gates.
+- Sources: Ponytail (Dietrich Gebert) review/audit prompts and benchmark method. Methods only — no persona, authoring ladder, severity taxonomy, or reported review numbers.
+
 ## 1.4.15 — 2026-11-12
 
 - **Verification gap** (Pass 1): two new kinds of `adjacent-only` test. Advisory `[coverage_padding]` is for new tests that only hit accessors or assert what a mock returns. It becomes **#9** when it is the only test of a non-trivial behavior change. Advisory `[single_actor]` is for tests that use one actor when the change branches on role, tenant, plan, or locale.

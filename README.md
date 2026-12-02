@@ -23,7 +23,7 @@ Structure-only review (code golf / “make it cleaner”) without risk triage ma
 | Pass | Focus |
 | ---- | ----- |
 | **0. Change set** | Establish the diff first (merge-base / `gh pr diff`); record base/head; cluster related files; every in-scope path reviewed or skipped with a reason. |
-| **1. Risk** | Blast radius first (auth, payments, migrations ≠ copy tweaks); **domains** beside the tier (which existing questions apply); **authz/IDOR** on changed handlers; failure modes; **journeys at risk**; reversibility; a hot or cannot-degrade path raises the tier; verification gap (`named-unrun` when checks are listed but not run). On MEDIUM/HIGH, a **history candidate** (`git blame` / `git log -L`) stays a candidate until the live-path gate. |
+| **1. Risk** | Blast radius first (auth, payments, migrations ≠ copy tweaks); **domains** beside the tier (which existing questions apply); **authz/IDOR** on changed handlers; failure modes; **expected load**; **journeys at risk**; reversibility; a hot or cannot-degrade path raises the tier; verification gap (`named-unrun` when checks are listed but not run). On MEDIUM/HIGH, a **history candidate** (`git blame` / `git log -L`) stays a candidate until the live-path gate. |
 | **1b. Ops laws** | Only if the repo defines them (`REVIEWS.md` / task / deploy gates). Else skip. |
 | **2. Agent-authored** | Intent evidence; **tests first**; treat agent output as unreviewed external code. |
 | **2b / 2c. Pincer** | Trace one level deeper before BLOCKERS. Bidirectional wiring check: what callers assume vs what callees do. Default **Lite**, not Full. |
@@ -31,7 +31,9 @@ Structure-only review (code golf / “make it cleaner”) without risk triage ma
 
 The full rubric and output template live in [`skills/unified-code-review/SKILL.md`](./skills/unified-code-review/SKILL.md) — that file is what agents load. The rare Full-tier pincer harness sits in [`FULL-PINCER.md`](./skills/unified-code-review/FULL-PINCER.md) and provenance in [`SOURCES.md`](./skills/unified-code-review/SOURCES.md), both loaded only on demand so the default run stays light.
 
-## vs structure-only review (`/thermo-nuclear-code-quality-review`)
+## vs other review skills
+
+### Structure-only rubrics
 
 Structure-only rubrics (Cursor Team Kit's thermo-nuclear subagent, or an equivalent sibling skill) cover **Pass 3 only**. They miss risk triage, agent-authored discipline, and this verdict format.
 
@@ -42,6 +44,10 @@ Structure-only rubrics (Cursor Team Kit's thermo-nuclear subagent, or an equival
 | **Repo-provided review runner** (when the repo ships one that inlines its `REVIEWS.md`) | Full repo rubric |
 
 Without a repo runner, load this skill plus the repo's `REVIEWS.md` (or `REVIEW.md`) if present. If no structure subagent is registered in your host, the skill runs Pass 3 in-thread rather than skipping it.
+
+### Authoring skills
+
+Always-on minimalism skills — [Ponytail](https://github.com/DietrichGebert/ponytail) is the best known — make the agent write less, and some now ship a review command. That command is a broad checklist over the diff and the code it touches: useful, but it does not tier risk, require intent evidence and tests-first on agent-authored output, or run the call-graph pincer. Use the authoring skill while writing, then this skill for the review gate. If both are installed, do not let `/ponytail-review` stand in for this rubric.
 
 ## Writing a `REVIEWS.md`
 

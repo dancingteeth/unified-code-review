@@ -4,7 +4,7 @@ description: "Risk-first code review for PRs and branch audits: blast-radius tri
 license: MIT
 metadata:
   author: dancingteeth
-  version: "1.4.15"
+  version: "1.4.16"
 tags:
   - agents
   - documentation
@@ -97,6 +97,9 @@ Repo `REVIEWS.md` may replace or narrow these laws only with a stricter equivale
 4. **Reversibility?** — easy rollback (docs, flag-gated) vs hard/one-way (migrations, irreversible data writes, breaking API removals). Hard to reverse → raise effective risk even when the surface is small. A high-traffic or cannot-degrade path raises it the same way; name that journey.
 5. **Verification gap?** — do tests cover *this* change class, or only adjacent paths? Green CI ≠ coverage for the hunk under review. Token: `covered` | `adjacent-only` | `named-unrun` | `none`. Use `named-unrun` when this review listed checks but did not execute them (the default). Also `adjacent-only`: new tests that only hit accessors or assert a mock's own return → Advisory `[coverage_padding]` (sole test of a non-trivial behavior change → **#9**); one actor when the change branches on role, tenant, plan, or locale → Advisory `[single_actor]`.
 6. **Release guardrails?** — feature flag, staging-only, shadow mode.
+7. **Expected load?** — one line from `README` / deploy config: one script or one user, or concurrent users, workers, or processes. Judge scale against that; report it under `Assumed load`. No stated load → `none`.
+
+**`[scale]` (Advisory only):** a concrete defect reachable at the stated load — check-then-write race, per-process state that must be shared, work per item, unbounded growth, O(n²) on the stated input. Cite the load and the interleaving or size. Never a blocker as a tag; a proven data-loss or security failure still blocks under its own category. No stated load → omit; speculative DoS and memory/CPU exhaustion are not `[scale]` (noise filter).
 
 ### Routing
 
@@ -166,7 +169,7 @@ Treat agent output as **unreviewed external contribution** — plausible code, m
 2. **Implementation** — line-by-line on Pass-1-flagged hunks.
 3. **CI / guard diffs** — skipped tests, lowered coverage, disabled lint.
 
-**Example-bound fixes:** flag when a change handles the demonstrated case (fixture, repro, sample path) but not the general class (other callers, inputs, error modes). Emit as Advisory `[example_bound_fix]` unless it leaves a MEDIUM+ failure mode open — then Blocker.
+**Example-bound fixes:** flag when a change handles the demonstrated case (fixture, repro, sample path) but not the general class (other callers, inputs, error modes), or fixes one caller while the shared function stays broken. Emit as Advisory `[example_bound_fix]` unless it leaves a MEDIUM+ failure mode open — then Blocker.
 
 **Intent drift:** hunks the stated intent does not explain → Advisory `[intent_drift]`. A diff declared behavior-preserving (refactor, cleanup, flag removal) that changes observable behavior is a behavioral finding — Blocker on MEDIUM+. Flag removal: the kept branch must match the flag's rolled-out value.
 
@@ -191,7 +194,7 @@ When this session authored the diff and the host can start a subagent or new thr
 **Before any `[must-fix]` (any risk tier):**
 
 1. **Trace one level deeper** — open the callee/import the finding cites; confirm the failure mode (throw vs return null vs early exit). This is the **Lite** pincer.
-2. **Live-path gate** — before `[must-fix]` on a helper, schema, or validator: cite ≥1 **production** call site (not tests-only) **that this diff can reach**. Unused / tests-only drift → Advisory `[latent_contract]`. A failure mode already present on the base branch and not newly exposed or widened by this diff → Advisory `[preexisting]`, not a blocker.
+2. **Live-path gate** — before `[must-fix]` on a helper, schema, or validator: grep its importers; if the only importer is `tests/`, it is `[latent_contract]` — Advisory, full stop, no out-of-tree assumption. Otherwise cite ≥1 **production** call site **that this diff can reach**. A failure mode already present on the base branch and not newly exposed or widened by this diff → Advisory `[preexisting]`, not a blocker.
 3. **Cross-module claims** — list affected files; line-by-line each boundary; prefer targeted tests / empirical checks over single-pass inference.
 4. **Second pass when stakes are high** — hunt **new** files/journeys, not restated findings (a first-pass plan is a coverage ceiling). Finish coverage before verdict; do not stop at the first `[must-fix]`. Wiring (fallback chains, deploy, auth middleware, event → side-effect) still gets a consistency re-run.
 
@@ -268,6 +271,8 @@ Named anti-patterns (Advisory, not new blocker rows): **throwaway code** — pro
 | `[unproven_removal]` | Non-trivial deletion backed only by grep or tests | A metric, log, or an explicit no-remaining-callers note |
 | `[blind_path]` | New user-facing failure mode (network call, parse, external write) that nothing reports — no error capture, log, or metric where neighbors have one — so only users see it. Not #6 (caught and hidden); a crash the tracker sees is fine | Report it the way neighbors do |
 
+**Declared shortcuts:** a comment that names its limit and the condition to upgrade (`shortcut: …`) is a recorded decision. Do not re-litigate it as `[unearned_defense]` or `[unproven_removal]`; flag only when the current load or path crosses the stated limit, or the comment is stale.
+
 ### Presumptive blockers
 
 Block unless clearly justified:
@@ -335,6 +340,7 @@ HIGH | MEDIUM | LOW
 - **Line-by-line:** …
 - **Empirical checks:** … (required checks named here; run only if host permits and user asked)
 - **Reversibility:** easy | hard/one-way — …; **hot path:** yes | no
+- **Assumed load:** … | none — README | deploy config | overlay
 - **Verification gap:** covered | adjacent-only | named-unrun | none — …
 - **Release guardrails:** feature flag | staging-only | shadow | none
 - **Coverage:** … reviewed / skipped (`reason`)
@@ -351,7 +357,7 @@ Then, only when non-empty. **Behavioral** `[must-fix]` uses given / when / then 
 - [must-fix] … — given … / when … / then … (live path: …; also at: … | none)
 
 ### Advisory
-- [should-fix] … (use `[example_bound_fix]`, `[explain_it_back]`, `[intent_drift]`, `[latent_contract]`, `[preexisting]`, `[unverified_claim]`, `[needs_judgement]`, `[authz]`, `[slopsquat]`, `[instruction_injection]`, `[payments]`, `[pii]`, `[parallel_path]`, `[unearned_defense]`, `[unproven_removal]`, `[blind_path]`, `[coverage_padding]`, or `[single_actor]` when applicable)
+- [should-fix] … (use `[example_bound_fix]`, `[explain_it_back]`, `[intent_drift]`, `[latent_contract]`, `[preexisting]`, `[unverified_claim]`, `[needs_judgement]`, `[authz]`, `[slopsquat]`, `[instruction_injection]`, `[payments]`, `[pii]`, `[parallel_path]`, `[unearned_defense]`, `[unproven_removal]`, `[blind_path]`, `[coverage_padding]`, `[single_actor]`, or `[scale]` when applicable)
 ```
 
 ### Add-on block (emit only if the corresponding pass ran)
@@ -387,7 +393,7 @@ Then, only when non-empty. **Behavioral** `[must-fix]` uses given / when / then 
 `### Verdict` is the only sensor verdict. Section-scoped verdicts (Task coverage, reconcile) never substitute for it. Empty-section and `PASS` gates are checked again in the pre-send checklist.
 
 - `BLOCKERS` — HIGH with open Pass 1 questions, any presumptive blocker, or repo law violated. Proven `[authz]` (live path to IDOR / open storage / leaked secret) and proven `[slopsquat]` (unresolved or typosquat dep on a shipped path) count.
-- `ADVISORY` — no blockers; meaningful simplification still recommended, **or** a product / API-shape / irreversible-data choice still needs a person's judgement (`[needs_judgement]`). `[explain_it_back]`, `[instruction_injection]` (until a live path), `[parallel_path]`, `[unearned_defense]`, `[unproven_removal]`, `[blind_path]`, `[coverage_padding]`, and `[single_actor]` stay here (including repo-search duplicates — **#7** is the blocker row, not the tag).
+- `ADVISORY` — no blockers; meaningful simplification still recommended, **or** a product / API-shape / irreversible-data choice still needs a person's judgement (`[needs_judgement]`). That tag covers the policy for the fix, not the defect: a value that violates an explicit invariant in the changed code (integer minor units, enum membership, unit) is still a blocker. `[explain_it_back]`, `[instruction_injection]` (until a live path), `[parallel_path]`, `[unearned_defense]`, `[unproven_removal]`, `[blind_path]`, `[coverage_padding]`, `[single_actor]`, and `[scale]` stay here (including repo-search duplicates — **#7** is the blocker row, not the tag).
 - `PASS` — risk acceptable; no structural regression; no open product / API-shape / irreversible-data judgement. “It works” is not enough alone. HIGH never `PASS` on structure alone or with unread HIGH hunks. Style, copy, and docs nits do not by themselves block `PASS`.
 - **Noise filter** — do **not** emit `BLOCKERS` for speculative DoS, missing rate-limits, open-redirect without a session/token steal, memory/CPU exhaustion, or input-validation gaps without a proven impact path. Those stay Advisory or omit. This does not relax **proven** `[authz]` (live attacker path to IDOR / open storage / leaked secret), secret leak, data-loss, or false-closure. Unproven `[authz]` (no attacker path to present the token) stays Advisory `[latent_contract]`.
 
@@ -396,7 +402,7 @@ Then, only when non-empty. **Behavioral** `[must-fix]` uses given / when / then 
 Run before finishing — especially on smaller / faster models:
 
 1. `### Blockers` omitted iff verdict ≠ `BLOCKERS`; no empty or placeholder-filled sections
-2. Each **behavioral** `[must-fix]` cites a live production path this diff can reach (not tests-only, not base-only), given / when / then plus parent-vs-child delta, and a line in the change set or an opened callee (unanchored → omit or Advisory). Structural blockers cite a line. `[preexisting]` stays Advisory. Drop a finding only when the change set proves it wrong; unsure → keep.
+2. Each **behavioral** `[must-fix]` cites a live production path this diff can reach (not tests-only, not base-only), given / when / then plus parent-vs-child delta, and a line in the change set or an opened callee (unanchored → omit or Advisory). Structural blockers cite a line. A `[must-fix]` on a validator, schema, or helper greps its importers and cites one outside `tests/`; if the only importer is a test, it is `[latent_contract]` — Advisory, full stop. A producer of the value is not a consumer of the check. `[preexisting]` stays Advisory. Drop a finding only when the change set proves it wrong; unsure → keep.
 3. Pincer `confirmed` ⇒ no findings on that edge
 4. Dual-ask answered first when the user asked ready / next / roadmap
 5. Change set (base/head) recorded; Coverage row complete; HIGH used §2c per tier table (never Skip)
@@ -404,6 +410,7 @@ Run before finishing — especially on smaller / faster models:
 7. “Brute-forceable” / keyspace claims show bit-width arithmetic (character count ≠ entropy bits)
 8. Third-party “will 400 / model does not exist” without a current-docs cite → `[unverified_claim]`, not `[must-fix]`
 9. A History `candidate` is not a `[must-fix]` unless item 2 holds for that claim
+10. `[scale]` cites the stated load and a concrete case at that load; no stated load → no `[scale]` finding; `[scale]` is never a blocker
 
 ---
 
