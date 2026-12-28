@@ -4,7 +4,7 @@ description: "Risk-first code review for PRs and branch audits: blast-radius tri
 license: MIT
 metadata:
   author: dancingteeth
-  version: "1.4.16"
+  version: "1.4.17"
 tags:
   - agents
   - documentation
@@ -50,10 +50,11 @@ Prefer all passes in one thread. When this session authored the diff, an optiona
 - **Branch audit:** `git diff $(git merge-base origin/<default> HEAD)..HEAD` (merge-base semantics). Do **not** use a plain two-dot diff against a moved base (`git diff origin/main HEAD`) — it silently includes unrelated mainline history.
 - **PR:** `gh pr diff <n>` or `gh pr diff --patch`.
 - **Whole-tree audit** only when the user asks for one — say so explicitly in the report.
-- Record **base** and **head** SHAs (or PR number + head SHA) in the report.
+- Record **base** and **head** SHAs (or PR number + head SHA) and the **changed-file count** (total, not the first page of a paginated PR) in the report.
+- **Stale-diff guard:** before emitting, re-verify head (and PR base tip) still match the SHAs above; either moved mid-review → stop and re-run, do not patch the old report.
 - **Re-review:** change set is prior report head → new head. Do not re-emit raised findings. A failure the new commits do not introduce or widen is `[preexisting]` at most. Round 3+ with new `BLOCKERS` → also Advisory `[needs_judgement]` (needs a person, not another patch).
 - **Review units:** cluster related changed files before line-by-line (impl+test, handler+service, i18n twins, rename+call sites). Sibling changed files are context-only; pincer still opens unchanged callees.
-- **Coverage is mandatory.** Every in-scope path is `reviewed` or `skipped` with a reason (unread, too large, binary, generated). Silent omit is a review defect. Unread HIGH hunks cannot `PASS` on structure.
+- **Coverage is mandatory.** Every in-scope path is `reviewed` or `skipped` with a reason (unread, too large, binary, generated). Silent omit is a review defect. Unread HIGH hunks cannot `PASS` on structure. Reviewed + skipped must reconcile to the recorded changed-file count — fewer means a truncated diff, not a review.
 - **Size ≠ risk.** Note a large change set if it changes how you read; file/line count does **not** set the Pass 1 tier.
 - **Out of scope for findings** unless they encode a **code** invariant the diff violates, **or** they are evidence that a newly added dependency is missing/unresolved: lockfiles, generated output, vendored trees, and spec/task `.md` files (gaps in those docs → omit or Nit, never Advisory/Blocker).
 
@@ -195,10 +196,11 @@ When this session authored the diff and the host can start a subagent or new thr
 
 1. **Trace one level deeper** — open the callee/import the finding cites; confirm the failure mode (throw vs return null vs early exit). This is the **Lite** pincer.
 2. **Live-path gate** — before `[must-fix]` on a helper, schema, or validator: grep its importers; if the only importer is `tests/`, it is `[latent_contract]` — Advisory, full stop, no out-of-tree assumption. Otherwise cite ≥1 **production** call site **that this diff can reach**. A failure mode already present on the base branch and not newly exposed or widened by this diff → Advisory `[preexisting]`, not a blocker.
-3. **Cross-module claims** — list affected files; line-by-line each boundary; prefer targeted tests / empirical checks over single-pass inference.
-4. **Second pass when stakes are high** — hunt **new** files/journeys, not restated findings (a first-pass plan is a coverage ceiling). Finish coverage before verdict; do not stop at the first `[must-fix]`. Wiring (fallback chains, deploy, auth middleware, event → side-effect) still gets a consistency re-run.
+3. **Evidence pairing** — a regression is `[must-fix]` only when both hold: a caller that can trigger it (step 2) **and** no existing test/guard that already rules it out. Guard covers it → drop the finding and name the guard (auditable drop); no caller → `[latent_contract]`, Advisory.
+4. **Cross-module claims** — list affected files; line-by-line each boundary; prefer targeted tests / empirical checks over single-pass inference.
+5. **Second pass when stakes are high** — hunt **new** files/journeys, not restated findings (a first-pass plan is a coverage ceiling). Finish coverage before verdict; do not stop at the first `[must-fix]`. Wiring (fallback chains, deploy, auth middleware, event → side-effect) still gets a consistency re-run.
 
-More reasoning, longer prompts, or a second model do not replace (1)–(4); agreement is not evidence `[parallel_path]` / `[unearned_defense]` are absent. Prompt framing and call-chain depth move results more than “think harder.”
+More reasoning, longer prompts, or a second model do not replace (1)–(5); agreement is not evidence `[parallel_path]` / `[unearned_defense]` are absent. Prompt framing and call-chain depth move results more than “think harder.”
 
 ### Pass 2c — Pincer review (call-graph)
 
@@ -227,6 +229,7 @@ If the tier table selects **Full** but [`FULL-PINCER.md`](./FULL-PINCER.md) is u
 
 - **Caller/callee assumptions** — Who creates this instance, how long does it live, can it be recreated?
 - **Persistence boundary** — Mutable state: survive restart / crash / deploy / scale-out? In-memory vs disk/queue/DB mismatches are canonical pinch material.
+- **Same input, both versions** — for changed defaults/contracts/control flow, trace one representative input through the merge-base and head versions, diff the paths (offset 0→20 moves every caller's first page; throw→null moves every catch); cite both call sites.
 - **Two mental models** — “What A does” vs “what B expects”; reconcile is the diff — start there, not after line-by-line confirmation.
 
 #### Reconcile verdicts (Standard / Full)
@@ -405,12 +408,13 @@ Run before finishing — especially on smaller / faster models:
 2. Each **behavioral** `[must-fix]` cites a live production path this diff can reach (not tests-only, not base-only), given / when / then plus parent-vs-child delta, and a line in the change set or an opened callee (unanchored → omit or Advisory). Structural blockers cite a line. A `[must-fix]` on a validator, schema, or helper greps its importers and cites one outside `tests/`; if the only importer is a test, it is `[latent_contract]` — Advisory, full stop. A producer of the value is not a consumer of the check. `[preexisting]` stays Advisory. Drop a finding only when the change set proves it wrong; unsure → keep.
 3. Pincer `confirmed` ⇒ no findings on that edge
 4. Dual-ask answered first when the user asked ready / next / roadmap
-5. Change set (base/head) recorded; Coverage row complete; HIGH used §2c per tier table (never Skip)
+5. Change set (base/head + changed-file count) recorded and SHAs still match; Coverage complete and reconciles to the count; HIGH used §2c per tier table (never Skip)
 6. `PASS` ⇒ no open product / API-shape / irreversible-data judgement and no `[needs_judgement]`
 7. “Brute-forceable” / keyspace claims show bit-width arithmetic (character count ≠ entropy bits)
 8. Third-party “will 400 / model does not exist” without a current-docs cite → `[unverified_claim]`, not `[must-fix]`
 9. A History `candidate` is not a `[must-fix]` unless item 2 holds for that claim
 10. `[scale]` cites the stated load and a concrete case at that load; no stated load → no `[scale]` finding; `[scale]` is never a blocker
+11. Each behavioral `[must-fix]` passed §2b step 3 — a caller that can trigger it, and no guard ruling it out (else the guard is named)
 
 ---
 
@@ -423,6 +427,10 @@ Run before finishing — especially on smaller / faster models:
 1. Parent loads **this skill** (and repo `REVIEWS.md` if it exists).
 2. Parent completes **Pass 0 + Pass 1** (+ Pass 1b when the overlay defines operational laws; Pass 2 if agent-authored; **§2b always**; **§2c** when wiring is at stake).
 3. Invoke the subagent with diff + file contents **and** explicit instruction: apply Pass 3 only on Pass-1-flagged hunks; output must include the Pass 1 summary + this skill’s verdict. **Subagent output alone is not enough** for HIGH-risk cross-module wiring — the parent verifies §2b and §2c when triggered.
+
+**Split review (Full-tier §2c, optional):** when the host runs subagents, split the Full pincer — one subagent reconciles caller edges, another audits test hunks (#8–#11, `[coverage_padding]`, `[single_actor]`). Outputs are candidates; the parent promotes them via §2b steps 1–3 and alone emits the verdict.
+
+**Adversarial verification (`BLOCKERS` only, optional):** before emitting, a fresh reviewer gets the draft findings plus the pinned base/head SHAs and tries to **refute** each `[must-fix]` against the pinned source. Survivors emit; refuted ones drop or downgrade, refutation noted. Falsification, not agreement — a reviewer that adds findings starts a review, not a verification.
 
 **Candidate finders (optional):** fan-out finders return `file:line` claims — candidates only; promote via §2b then §2c **when wiring is at stake**. Finder agreement is not evidence; this skill names no host tool and no second-model or voting protocol.
 
