@@ -14,9 +14,9 @@ npx skills update unified-code-review
 
 ## 1.4.17 — 2026-12-28
 
-- **Evidence pairing** (§2b step 3, new): a candidate regression is a `[must-fix]` only when a caller can trigger it **and** no existing test/guard would rule it out. Guard covers it → drop, and name the guard in the report; no caller → `[latent_contract]` Advisory. Pre-send item 13 enforces it.
-- **Stale-diff guard** (Pass 0): re-verify head (and base tip on a PR) before emitting; if either moved mid-review, stop and re-run instead of patching the old report. Pre-send item 11.
-- **Changed-file count** (Pass 0): record the total files in the change set (not just the first page of a paginated PR); the Coverage row must reconcile to it — fewer reviewed/skipped than changed means a truncated diff, not a review. Pre-send item 12.
+- **Evidence pairing** (§2b step 3, new): a candidate regression is a `[must-fix]` only when a caller can trigger it **and** no existing test/guard would rule it out. Guard covers it → drop, and name the guard in the report; no caller → `[latent_contract]` Advisory. Pre-send item 11 enforces it.
+- **Stale-diff guard** (Pass 0): re-verify head (and base tip on a PR) before emitting; if either moved mid-review, stop and re-run instead of patching the old report. Enforced in pre-send item 5.
+- **Changed-file count** (Pass 0): record the total files in the change set (not just the first page of a paginated PR); the Coverage row must reconcile to it — fewer reviewed/skipped than changed means a truncated diff, not a review. Pre-send item 5.
 - **Same input, both versions** (§2c between-file prompts): for changed defaults/contracts/control flow, trace one representative input through the merge-base and head versions and diff the paths (offset 0→20, throw→null).
 - **Split review** (optional, Full-tier §2c): one subagent checks callers, another audits test hunks; parent promotes through this skill's gates and emits the verdict alone.
 - **Adversarial verification** (optional, `BLOCKERS` only): a fresh reviewer tries to refute each `[must-fix]` against pinned SHAs — falsification, not agreement; survivors are emitted, refuted ones dropped with the refutation noted.
